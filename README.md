@@ -61,7 +61,14 @@ each round is faster, adds species, and raises the bar.
 
 ## Running it
 
-Any static server will do — the game is plain ES modules with no dependencies:
+Choose **Practice a flower → Tulip** for the portrait garden. The WebGL2
+renderer uses the locally bundled Three.js r169 (see vendor/three.LICENSE).
+It projects the Flower path in CSS pixels, with the original 2D canvas
+handling input, guides and feedback. The garden backdrop is generated on
+resize. Devices without WebGL2 use the 2D renderer. Timed rounds still
+use the landscape field.
+
+Any static server will do. No package install or build step is required:
 
 ```sh
 npx http-server -p 8123 -c-1
@@ -83,10 +90,11 @@ node tools/make-icons.mjs
 
 ## How it is put together
 
-No framework, no bundler. One canvas, a handful of ES modules:
+No framework, no bundler. The main ES modules are:
 
 | File | What lives there |
 |---|---|
+| `js/garden.js`, `js/backdrop.js` | Tulip practice meshes, lighting and garden |
 | `js/game.js` | State machine: spawning, slicing, rounds, bouquets |
 | `js/species.js` | Every plant — looks, life span, and the technique it demands |
 | `js/flower.js` | One plant: life cycle, stem geometry, guide overlay, the cut piece |

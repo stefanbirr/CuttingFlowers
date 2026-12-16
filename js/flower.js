@@ -516,8 +516,12 @@ export class CutPiece {
       // Drawn to the basket.
       const k = Math.min(1, (this.age - 420) / 480);
       const e = k * k * (3 - 2 * k);
-      this.x = lerp(this.x, target.x, 0.14 + e * 0.18);
-      this.y = lerp(this.y, target.y, 0.14 + e * 0.18);
+      // Large practice pieces need the same pull at low frame rates.
+      // Keep the original 60 Hz trajectory and finish at the basket.
+      const pull = .14 + e * .18;
+      const weight = this.closeUp ? Math.max(e ** 5, 1 - (1 - pull) ** (dt * .06)) : pull;
+      this.x = lerp(this.x, target.x, weight);
+      this.y = lerp(this.y, target.y, weight);
       this.rot *= 0.92;
       this.scale = 1 - e * 0.85;
       if (k >= 1) { this.done = true; this.collected = true; }

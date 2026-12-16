@@ -46,7 +46,7 @@ function buildReplayPath(rec, cut) {
 export class Game {
   constructor(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d', { alpha: false });
+    this.ctx = canvas.getContext('2d', { alpha: true });
     this.view = { w: 1, h: 1, dpr: 1, scale: 1, groundY: 1 };
     this.scene = new Scene(this.view);
     this.fx = new Particles(this.view);
@@ -96,6 +96,8 @@ export class Game {
 
     this.basket = { x: w - 40 * v.scale, y: 44 * v.scale };
     this.locateBasket();
+    this.garden?.resize(v);
+    if (this.inGarden) for (const f of this.flowers) this.frameTulip(f);
     this.scene.build();
     this.fx.seedPollen(Math.round(22 * v.scale));
     if (this.bouquet) this.bouquet.layout();
@@ -107,7 +109,7 @@ export class Game {
       works once the HUD is actually laid out and visible, so resize() also
       sets a same-shaped fallback for the window before a round starts. */
   locateBasket() {
-    const basketEl = document.querySelector('.hud-basket');
+    const basketEl = document.querySelector('#hud.tulip .basket-icon') || document.querySelector('.hud-basket');
     if (!basketEl) return;
     const r = basketEl.getBoundingClientRect();
     if (r.width) this.basket = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -132,10 +134,36 @@ export class Game {
     this.startRun(this.round);
   }
 
+  get inGarden() {
+    return this.garden && this.mode === 'practice' && this.practiceSpecies.id === 'tulip';
+  }
+
+  frameTulip(f) {
+    const { w, h, groundY } = this.view;
+    f.baseX = w / 2;
+    f.baseY = groundY;
+    f.headSize = Math.min(w * .445, h * .21);
+    f.headScale = f.headSize / f.species.head.size;
+    f.maxLen = h * .61 - f.headSize;
+    f.width = f.headSize * .092;
+    f.palette = ['#fa4459', '#ff8870', '#ffe4a6'];
+    f.lean = -.035;
+    f.bow = .14;
+  }
+
   /** Drill one species: a single stem in the middle, no clock, no quota. */
   startPractice(species) {
     this.mode = 'practice';
     this.practiceSpecies = species;
+    if (species.id === 'tulip' && !this.gardenLoad) {
+      this.gardenLoad = import('./garden.js').then(({ createGarden }) => {
+        this.garden = createGarden(this.canvas, this.view);
+        if (this.inGarden && !this.pieces.length) {
+          for (const f of this.flowers) this.frameTulip(f);
+          this.locateBasket();
+        }
+      }).catch(err => console.warn('Using 2D practice', err));
+    }
     this.practiceCuts = 0;
     this.practiceSum = 0;
     this.practiceBest = 0;
@@ -180,8 +208,8 @@ export class Game {
     this.blade.enabled = true;
 
     ui.showHud(true);
-    this.locateBasket();
     ui.setPracticeMode(this.mode === 'practice', this.practiceSpecies);
+    this.locateBasket();
     ui.setScore(this.total);
     ui.setRound(this.round);
     ui.setBasket(0);
@@ -324,12 +352,13 @@ export class Game {
     // dead centre, replaced only once the last has been cut (or withered).
     const introPractice = this.state === 'intro' && this.introPhase === 'practice';
     if (this.mode === 'practice' || introPractice) {
-      if (alive.length > 0) return;
+      if (alive.length > 0 || (this.inGarden && this.pieces.length)) return;
       const sp = introPractice ? this.introSpecies : this.practiceSpecies;
       // The intro stem sprouts straight into its bloom window so the guide
       // is lit and it can be cut at once.
       const f = new Flower(sp, this.view.w / 2, this.view, introPractice ? this.round : 1);
-      if (introPractice) f.age = f.lifespan * 0.60;
+      if (this.inGarden) this.frameTulip(f);
+      if (introPractice || sp.id === 'tulip') f.age = f.lifespan * 0.60;
       this.flowers.push(f);
       sound.sprout();
       return;
@@ -477,6 +506,14 @@ export class Game {
       Math.min(-160, rec.dir.y * push) * rand(1.1, 0.7),
       rand(7, -7),
     );
+    if (this.inGarden) {
+      piece.closeUp = true;
+      piece.vx *= .35;
+      piece.spin = -Math.sign(rec.dir.x || 1) * (1.45 + Math.abs(piece.spin) * .09);
+      piece.tipAngle = f.tipAngle;
+      piece.cutT = rec.t;
+      this.spawnIn = 920;
+    }
     this.pieces.push(piece);
     rec.piece = piece;
     rec.severed = true;
@@ -908,14 +945,18 @@ export class Game {
     const ctx = this.ctx;
     const v = this.view;
     ctx.save();
-    if (this.fx.shake > 0.2) {
+    const garden = this.inGarden && this.garden.available && !this.pieces.some(p => !p.closeUp);
+    if (this.garden) this.garden.canvas.hidden = !garden;
+    ctx.clearRect(0, 0, v.w, v.h);
+    if (!garden && this.fx.shake > 0.2) {
       ctx.translate(rand(this.fx.shake, -this.fx.shake), rand(this.fx.shake, -this.fx.shake));
     }
 
     // Every plant this frame is lit by whatever hangs in this round's sky.
     setLight(this.scene.light);
 
-    this.scene.draw(ctx, this.time);
+    if (garden) this.garden.draw(this.flowers[0], this.pieces[0]);
+    else this.scene.draw(ctx, this.time);
     this.fx.drawPollen(ctx);
 
     if (this.state === 'bouquet' || this.state === 'binding') {
@@ -927,21 +968,23 @@ export class Game {
       this.bouquet.draw(ctx);
     } else {
       const list = [...this.flowers].sort((a, b) => a.baseY - b.baseY);
-      for (const f of list) f.draw(ctx);
-      this.scene.drawGrass(ctx, this.time);
-      for (const p of this.pieces) p.draw(ctx);
+      if (!garden) {
+        for (const f of list) f.draw(ctx);
+        this.scene.drawGrass(ctx, this.time);
+        for (const p of this.pieces) p.draw(ctx);
+      }
       if (this.state === 'playing' || this.state === 'paused' || this.state === 'intro') {
         const ring = this.mode === 'practice' || this.state === 'intro';
         for (const f of list) f.drawGuide(ctx, { ring });
       }
-      this.drawBasket(ctx);
+      if (!(this.mode === 'practice' && this.practiceSpecies.id === 'tulip')) this.drawBasket(ctx);
     }
 
     this.fx.draw(ctx);
     this.blade.draw(ctx, now);
     // Closest thing to the player, so it goes over the plants and the blade
     // — but under the score popups, which have to stay readable.
-    if (!this.bouquet) this.scene.drawFringe(ctx, this.time);
+    if (!garden && !this.bouquet) this.scene.drawFringe(ctx, this.time);
     this.fx.drawLabels(ctx);
     ctx.restore();
   }

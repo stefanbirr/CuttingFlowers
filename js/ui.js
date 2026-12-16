@@ -107,6 +107,7 @@ export const ui = {
 
   /** Swap the goal/clock chrome for the species brief, or back again. */
   setPracticeMode(on, species) {
+    this.el.hud.classList.toggle('tulip', on && species?.id === 'tulip');
     this.el.hudPractice.classList.toggle('hidden', !on);
     document.getElementById('quotaProgress')?.classList.toggle('hidden', on);
     this.el.strikes.classList.toggle('hidden', on);

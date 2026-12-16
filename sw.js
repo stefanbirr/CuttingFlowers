@@ -8,7 +8,7 @@
    that did not exist yet. Serving strictly from the current generation
    makes that impossible — updates arrive by bumping VERSION, all at once. */
 
-const VERSION = 'bloom-blade-v33';
+const VERSION = 'bloom-blade-v34';
 const SHELL = [
   '.',
   'index.html',
@@ -16,6 +16,9 @@ const SHELL = [
   'css/style.css',
   'js/main.js',
   'js/game.js',
+  'js/garden.js',
+  'js/backdrop.js',
+  'vendor/three.module.min.js',
   'js/config.js',
   'js/species.js',
   'js/flower.js',

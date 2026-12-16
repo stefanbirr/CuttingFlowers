@@ -615,3 +615,42 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Leave the space around the flower clear for the timing ring. */
+#hud.tulip::before {
+  height: calc(var(--safe-t) + 145px);
+  background: linear-gradient(#101b16e6, transparent);
+}
+.tulip .hud-practice {
+  position: absolute;
+  inset: auto 0 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  text-align: center;
+  background: linear-gradient(transparent, #111b16ef);
+  padding: 26px 18px calc(var(--safe-b) + 22px);
+  backdrop-filter: none;
+}
+.tulip .practice-name {
+  position: fixed;
+  top: calc(var(--safe-t) + 17px);
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff5d8;
+  font: italic 32px Georgia, serif;
+  text-shadow: 0 2px 6px #131c16;
+}
+.tulip .practice-hint { color: #fff4d8; font-size: 13px; }
+.tulip .practice-stats { color: #d3cdaf; margin-top: 6px; }
+.tulip .hud-top { padding: 12px 10px; }
+.tulip .icon-btn { width: 40px; height: 40px; border-radius: 50%; }
+.tulip .hud-quota { position: absolute; top: calc(var(--safe-t) + 12px); right: calc(var(--safe-r) + 77px); }
+.basket-icon { display: none; }
+.tulip .basket-icon { display: block; position: absolute; width: 31px; right: 100%; top: 5px; }
+.tulip .hud-basket { position: relative; background: transparent; border: 0; backdrop-filter: none; margin: 4px 0 0 15px; padding-inline: 3px; }
+.tulip .hud-combo { top: calc(var(--safe-t) + 71px); }
+@media (orientation: landscape) {
+  .tulip .hud-practice { right: auto; max-width: 26%; text-align: left; }
+  .tulip .practice-name { top: var(--safe-t); font-size: 22px; }
+}
