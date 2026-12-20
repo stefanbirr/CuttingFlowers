@@ -66,6 +66,10 @@ export const ui = {
   },
 
   setScore(v) { this.el.score.textContent = fmtNum(v); },
+  setWalkHud(bed, total, clean, goal) {
+    $('walkProgress').textContent = t('walk.progress', { bed, total, clean, goal });
+  },
+
   setRound(v) { this.el.round.textContent = v; },
   setBasket(v) { this.el.basket.textContent = v; },
 
@@ -273,6 +277,7 @@ export const ui = {
     $('tagline').innerHTML = t('title.tagline'); // contains a <br>, so innerHTML not textContent
     set('bestLineLabel', t('title.bestLine'));
     set('btnPlay', t('title.play'));
+    set('btnWalk', t('walk.title'));
     set('btnPractice', t('title.practice'));
     set('btnLevels', t('title.levels'));
     set('btnGuide', t('title.guide'));
@@ -323,12 +328,18 @@ export const ui = {
       nothing more than saying so — the goal/points comparison earns its
       place only on a miss, where it's the headline, with any coaching
       (coachTips, coach.js) right underneath it. */
-  showRoundResult({ round, cleared, points, quota, stung = false, tips = [], actions }) {
-    this.el.bouquetTitle.textContent = t('bouquet.roundTitle', { round });
-    this.el.resultStatus.textContent = t(cleared ? 'result.cleared' : 'result.notCleared');
+  showRoundResult({ round, cleared, points, quota, stung = false, tips = [], walk, actions }) {
+    this.el.bouquetTitle.textContent = walk ? t('walk.title') : t('bouquet.roundTitle', { round });
+    this.el.resultStatus.textContent = walk
+      ? t(cleared ? 'walk.filled' : 'walk.short')
+      : t(cleared ? 'result.cleared' : 'result.notCleared');
+    this.toggle('btnReplay', !walk);
+    this.toggle('btnCopyLog', !walk);
     this.el.resultStatus.className = `result-status ${cleared ? 'cleared' : 'failed'}`;
 
-    if (cleared) {
+    if (walk) {
+      this.el.resultPoints.textContent = `${t('walk.order', walk)} · ${t('walk.quality', walk)}`;
+    } else if (cleared) {
       this.el.resultPoints.innerHTML = '';
     } else {
       const pct = quota ? clamp(points / quota, 0, 1) : 0;

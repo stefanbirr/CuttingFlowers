@@ -43,6 +43,11 @@ function buildReplayPath(rec, cut) {
   return local.map((p) => ({ x: +(p.x * scale).toFixed(1), y: +(p.y * scale).toFixed(1), t: p.t }));
 }
 
+const WALK_BEDS = 3;
+const WALK_ORDER = 3;
+const WALK_GLIDE = 1150;
+const CLEAN_QUALITY = CFG.grades.find(({ key }) => key === 'clean').min;
+
 export class Game {
   constructor(canvas) {
     this.canvas = canvas;
@@ -135,35 +140,86 @@ export class Game {
   }
 
   get inGarden() {
-    return this.garden && this.mode === 'practice' && this.practiceSpecies.id === 'tulip';
+    return this.mode === 'walk' || (this.mode === 'practice' && this.practiceSpecies.id === 'tulip');
   }
 
   frameTulip(f) {
     const { w, h, groundY } = this.view;
-    f.baseX = w / 2;
+    const walk = this.mode === 'walk';
+    f.baseX = walk ? w * (f.walkSlot === 0 ? 0.29 : 0.71) : w / 2;
     f.baseY = groundY;
-    f.headSize = Math.min(w * .445, h * .21);
+    f.headSize = walk ? Math.min(w * .205, h * .18) : Math.min(w * .445, h * .21);
     f.headScale = f.headSize / f.species.head.size;
     f.maxLen = h * .61 - f.headSize;
+    if (walk && f.walkSlot === this.walkBed % 2) f.maxLen *= 0.84;
     f.width = f.headSize * .092;
     f.palette = ['#fa4459', '#ff8870', '#ffe4a6'];
     f.lean = -.035;
     f.bow = .14;
   }
 
+  loadGarden() {
+    this.gardenLoad ??= import('./garden.js').then(({ createGarden }) => {
+      this.garden = createGarden(this.canvas, this.view);
+    }).catch(err => console.warn('Using 2D garden', err));
+  }
+
+  startWalk() {
+    this.loadGarden();
+    this.mode = 'walk';
+    this.round = 1;
+    this.total = 0;
+    this.walkClean = 0;
+    this.startRound();
+    this.enterWalkBed(1);
+  }
+
+  enterWalkBed(bed) {
+    this.walkBed = bed;
+    this.walkGlide = WALK_GLIDE;
+    this.blade.enabled = false;
+    this.blade.release();
+    this.blade.trail.length = 0;
+    const tulip = SPECIES.find(s => s.id === 'tulip');
+    this.flowers = bed > WALK_BEDS ? [] : [0.56, 0.40].map((life, slot) => {
+      const flower = new Flower(tulip, this.view.w / 2, this.view);
+      flower.walkSlot = slot;
+      flower.age = flower.lifespan * (bed === 2 ? 0.96 - life : life);
+      this.frameTulip(flower);
+      flower.update(0, this.time);
+      return flower;
+    });
+    this.refreshWalkHud();
+  }
+
+  refreshWalkHud() {
+    ui.setWalkHud(Math.min(this.walkBed, WALK_BEDS), WALK_BEDS, this.walkClean, WALK_ORDER);
+  }
+
+  updateWalk(dt, now) {
+    if (this.walkGlide > 0) {
+      this.walkGlide = Math.max(0, this.walkGlide - dt);
+      if (this.walkGlide > 0) return;
+      if (this.walkBed > WALK_BEDS) {
+        this.endRound('walk');
+        return;
+      }
+      this.blade.enabled = true;
+    }
+
+    for (const flower of this.flowers) flower.update(dt, this.time);
+    this.finalizePending(now);
+
+    if (this.flowers.every(f => f.state !== 'alive') && !this.pieces.length && !this.pending.length) {
+      this.enterWalkBed(this.walkBed + 1);
+    }
+  }
+
   /** Drill one species: a single stem in the middle, no clock, no quota. */
   startPractice(species) {
     this.mode = 'practice';
     this.practiceSpecies = species;
-    if (species.id === 'tulip' && !this.gardenLoad) {
-      this.gardenLoad = import('./garden.js').then(({ createGarden }) => {
-        this.garden = createGarden(this.canvas, this.view);
-        if (this.inGarden && !this.pieces.length) {
-          for (const f of this.flowers) this.frameTulip(f);
-          this.locateBasket();
-        }
-      }).catch(err => console.warn('Using 2D practice', err));
-    }
+    if (species.id === 'tulip') this.loadGarden();
     this.practiceCuts = 0;
     this.practiceSum = 0;
     this.practiceBest = 0;
@@ -208,6 +264,7 @@ export class Game {
     this.blade.enabled = true;
 
     ui.showHud(true);
+    ui.el.hud.classList.toggle('walk', this.mode === 'walk');
     ui.setPracticeMode(this.mode === 'practice', this.practiceSpecies);
     this.locateBasket();
     ui.setScore(this.total);
@@ -297,7 +354,7 @@ export class Game {
     if (this.state !== 'paused') return;
     ui.hide('screenPause');
     this.state = 'playing';
-    this.blade.enabled = true;
+    this.blade.enabled = this.mode !== 'walk' || this.walkGlide === 0;
     this.last = performance.now();
   }
 
@@ -447,6 +504,7 @@ export class Game {
 
   onBladeSegment(a, b, strokeId) {
     if (this.state !== 'playing' && this.state !== 'intro') return;
+    if (this.mode === 'walk' && this.walkGlide > 0) return;
     const now = performance.now();
     const speed = this.blade.speedAt(this.blade.head);
     if (speed < CFG.minSliceSpeed) return;
@@ -508,6 +566,7 @@ export class Game {
     );
     if (this.inGarden) {
       piece.closeUp = true;
+      piece.walkSlot = f.walkSlot;
       piece.vx *= .35;
       piece.spin = -Math.sign(rec.dir.x || 1) * (1.45 + Math.abs(piece.spin) * .09);
       piece.tipAngle = f.tipAngle;
@@ -570,6 +629,7 @@ export class Game {
     // The intro beat grades a cut and shows the breakdown, but it counts
     // for nothing: no points, no combo, no log, no stem in the basket.
     const intro = this.state === 'intro';
+    const walk = this.mode === 'walk';
 
     // A sawing stroke has no meaningful instantaneous angle — judge it by
     // where the whole stroke travelled instead.
@@ -587,7 +647,7 @@ export class Game {
     this.lastGrade = res;
 
     const q = res.quality;
-    if (!intro) {
+    if (!intro && !walk) {
       if (q >= CFG.comboKeepAbove) {
         this.streak++;
         this.combo = Math.min(CFG.comboMax, 1 + this.streak * CFG.comboStep);
@@ -597,8 +657,8 @@ export class Game {
       }
     }
 
-    const pts = intro ? 0 : Math.round(CFG.cutBase * (0.25 + q * 0.95) * this.combo);
-    if (!intro) {
+    const pts = intro || walk ? 0 : Math.round(CFG.cutBase * (0.25 + q * 0.95) * this.combo);
+    if (!intro && !walk) {
       this.roundPoints += pts;
       this.cutCount++;
       // Same four axes the in-round popup already grades against (see
@@ -634,12 +694,12 @@ export class Game {
     // Practice and the intro keep the full technique breakdown so you can
     // see exactly what to fix; a real round just shows the grade so cuts
     // stay quick to read while stems keep flying.
-    const showBreakdown = this.mode === 'practice' || intro;
+    const showBreakdown = this.mode === 'practice' || intro || walk;
     const weak = (showBreakdown && q < 0.8) ? weakestPart(cut, res.parts) : null;
     const grade = gradeName(res.grade);
     const fp = this.feedbackPos(gx);
-    this.fx.label(fp.x, fp.y, intro ? grade : `+${pts}`, res.grade.color, {
-      sub: weak ? (intro ? weakNoteText(weak) : `${grade} · ${weakNoteText(weak)}`) : (intro ? '' : grade),
+    this.fx.label(fp.x, fp.y, intro || walk ? grade : `+${pts}`, res.grade.color, {
+      sub: intro || walk ? (weak ? weakNoteText(weak) : '') : (weak ? `${grade} · ${weakNoteText(weak)}` : grade),
       size: lerp(15, 22, q),
     });
     this.fx.burst(gx, gy, [...f.palette, '#ffffff'], Math.round(5 + q * 14), { power: 0.6 + q * 0.7 });
@@ -669,6 +729,10 @@ export class Game {
         timing: rec.timing,
       });
 
+      if (walk && q >= CLEAN_QUALITY) {
+        this.walkClean++;
+        this.refreshWalkHud();
+      }
       store.bump('harvested');
       ui.setBasket(this.harvest.length);
       ui.setCombo(this.combo);
@@ -694,7 +758,9 @@ export class Game {
     this.fx.update(dt, this.time);
     this.blade.update(now);
 
-    if (this.state === 'playing') {
+    if (this.state === 'playing' && this.mode === 'walk') {
+      this.updateWalk(dt, now);
+    } else if (this.state === 'playing') {
       const practice = this.mode === 'practice';
 
       if (!practice) {
@@ -840,7 +906,7 @@ export class Game {
 
     this.total += this.roundPoints;
 
-    this.cleared = this.roundPoints >= this.quota && this.endReason !== 'stung';
+    this.cleared = this.mode === 'walk' ? this.walkClean >= WALK_ORDER : this.roundPoints >= this.quota && this.endReason !== 'stung';
     this.panelShown = false;
 
     if (this.roundLog) {
@@ -908,6 +974,23 @@ export class Game {
   showResults() {
     this.panelShown = true;
 
+    if (this.mode === 'walk') {
+      const quality = this.harvest.reduce((sum, stem) => sum + stem.quality, 0);
+      ui.showRoundResult({
+        cleared: this.cleared,
+        walk: {
+          clean: this.walkClean,
+          goal: WALK_ORDER,
+          quality: this.harvest.length ? Math.round(100 * quality / this.harvest.length) : 0,
+        },
+        actions: [
+          { label: t('walk.retry'), primary: true, onClick: () => this.startWalk() },
+          { label: t('over.home'), onClick: () => this.quit() },
+        ],
+      });
+      return;
+    }
+
     if (this.cleared) {
       ui.showRoundResult({
         round: this.round, cleared: true,
@@ -945,7 +1028,10 @@ export class Game {
     const ctx = this.ctx;
     const v = this.view;
     ctx.save();
-    const garden = this.inGarden && this.garden.available && !this.pieces.some(p => !p.closeUp);
+    const walk = this.mode === 'walk';
+    const glide = walk ? this.walkGlide / WALK_GLIDE : 0;
+    const pan = v.w * .72 * glide * glide;
+    const garden = this.inGarden && this.garden?.available && !this.pieces.some(p => !p.closeUp);
     if (this.garden) this.garden.canvas.hidden = !garden;
     ctx.clearRect(0, 0, v.w, v.h);
     if (!garden && this.fx.shake > 0.2) {
@@ -955,8 +1041,14 @@ export class Game {
     // Every plant this frame is lit by whatever hangs in this round's sky.
     setLight(this.scene.light);
 
-    if (garden) this.garden.draw(this.flowers[0], this.pieces[0]);
-    else this.scene.draw(ctx, this.time);
+    const plants = this.flowers.filter(f => f.state === 'alive' || f.state === 'stub');
+    if (garden) {
+      const pieces = walk ? [0, 1].map(slot => this.pieces.find(p => p.walkSlot === slot)) : this.pieces;
+      const progress = walk ? clamp((this.walkBed - glide) / (WALK_BEDS + 1), 0, 1) : null;
+      this.garden.draw(walk ? this.flowers.map(f => plants.includes(f) ? f : null) : plants, pieces, pan, progress);
+    } else {
+      this.scene.draw(ctx, this.time);
+    }
     this.fx.drawPollen(ctx);
 
     if (this.state === 'bouquet' || this.state === 'binding') {
@@ -967,14 +1059,17 @@ export class Game {
     if (this.bouquet) {
       this.bouquet.draw(ctx);
     } else {
-      const list = [...this.flowers].sort((a, b) => a.baseY - b.baseY);
+      const list = plants.sort((a, b) => a.baseY - b.baseY);
       if (!garden) {
+        ctx.save();
+        ctx.translate(-pan, 0);
         for (const f of list) f.draw(ctx);
+        ctx.restore();
         this.scene.drawGrass(ctx, this.time);
         for (const p of this.pieces) p.draw(ctx);
       }
-      if (this.state === 'playing' || this.state === 'paused' || this.state === 'intro') {
-        const ring = this.mode === 'practice' || this.state === 'intro';
+      if (!glide && (this.state === 'playing' || this.state === 'paused' || this.state === 'intro')) {
+        const ring = walk || this.mode === 'practice' || this.state === 'intro';
         for (const f of list) f.drawGuide(ctx, { ring });
       }
       if (!(this.mode === 'practice' && this.practiceSpecies.id === 'tulip')) this.drawBasket(ctx);

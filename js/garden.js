@@ -117,18 +117,7 @@ function stalk(parent) {
   };
 }
 
-export function createGarden(stage, view) {
-  const canvas = document.createElement('canvas');
-  const context = canvas.getContext('webgl2', { antialias: true, alpha: false });
-  if (!context) return null;
-  const renderer = new T.WebGLRenderer({ canvas, context });
-  const scene = new T.Scene();
-  const camera = new T.OrthographicCamera();
-  camera.position.z = 1500;
-  camera.far = 3000;
-  const sun = new T.DirectionalLight(0xffe399, 3.8);
-  sun.position.set(-5, 3, 1);
-  scene.add(sun, new T.HemisphereLight(0xfff8de, 0x574039, 1.3));
+function createPlant(scene) {
   const root = new T.Group(),
     top = new T.Group();
   scene.add(root, top);
@@ -155,41 +144,6 @@ export function createGarden(stage, view) {
     });
     return { mesh, t };
   });
-  // Small clods in front of the root break the silhouette at soil level.
-  const bed = new T.InstancedMesh(
-    new T.DodecahedronGeometry(1),
-    new T.MeshStandardMaterial({ roughness: 1 }),
-    130,
-  );
-  scene.add(bed);
-  function resize({ w, h, dpr, groundY }) {
-    const clod = new T.Object3D();
-    for (let i = 0; i < bed.count; i++) {
-      const r = 1.6 + 3.6 * (0.5 + 0.5 * sin(i * 813));
-      clod.position.set(w * ((i * 0.618034) % 1), -groundY - 3 - 15 * sin(i * 13) ** 2, 30);
-      clod.scale.set(r * 1.4, r * 0.83, r);
-      clod.rotation.set(i, i * 3, i * 9);
-      clod.updateMatrix();
-      bed.setMatrixAt(i, clod.matrix);
-      bed.setColorAt(i, new T.Color(0x684431).multiplyScalar(0.7 + 0.4 * cos(i)));
-    }
-    bed.instanceMatrix.needsUpdate = true;
-    bed.instanceColor.needsUpdate = true;
-    bed.computeBoundingSphere();
-    renderer.setPixelRatio(Math.min(2, dpr));
-    renderer.setSize(w, h);
-    Object.assign(camera, { left: 0, right: w, top: 0, bottom: -h });
-    camera.updateProjectionMatrix();
-    scene.background?.dispose();
-    scene.background = new T.CanvasTexture(backdrop({ w, h, groundY }));
-    scene.background.colorSpace = T.SRGBColorSpace;
-  }
-  resize(view);
-  canvas.hidden = true;
-  canvas.style.position = 'fixed';
-  canvas.style.pointerEvents = 'none';
-  stage.before(canvas);
-
   function draw(f, p) {
     root.visible = !!f;
     top.visible = !!p || f?.state === 'alive';
@@ -232,6 +186,64 @@ export function createGarden(stage, view) {
         petal.rotation.x = (plant.open - 1) * 0.28 + plant.wilt * 0.45 + (i % 2 ? 0.005 : 0.065);
       });
     }
+  }
+  return draw;
+}
+
+export function createGarden(stage, view) {
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('webgl2', { antialias: true, alpha: false });
+  if (!context) return null;
+  const renderer = new T.WebGLRenderer({ canvas, context });
+  const scene = new T.Scene();
+  const camera = new T.OrthographicCamera();
+  camera.position.z = 1500;
+  camera.far = 3000;
+  const sun = new T.DirectionalLight(0xffe399, 3.8);
+  sun.position.set(-5, 3, 1);
+  scene.add(sun, new T.HemisphereLight(0xfff8de, 0x574039, 1.3));
+  const plants = [createPlant(scene)];
+  // Small clods in front of the root break the silhouette at soil level.
+  const bed = new T.InstancedMesh(
+    new T.DodecahedronGeometry(1),
+    new T.MeshStandardMaterial({ roughness: 1 }),
+    130,
+  );
+  scene.add(bed);
+  function resize({ w, h, dpr, groundY }) {
+    const clod = new T.Object3D();
+    for (let i = 0; i < bed.count; i++) {
+      const r = 1.6 + 3.6 * (0.5 + 0.5 * sin(i * 813));
+      clod.position.set(w * ((i * 0.618034) % 1), -groundY - 3 - 15 * sin(i * 13) ** 2, 30);
+      clod.scale.set(r * 1.4, r * 0.83, r);
+      clod.rotation.set(i, i * 3, i * 9);
+      clod.updateMatrix();
+      bed.setMatrixAt(i, clod.matrix);
+      bed.setColorAt(i, new T.Color(0x684431).multiplyScalar(0.7 + 0.4 * cos(i)));
+    }
+    bed.instanceMatrix.needsUpdate = true;
+    bed.instanceColor.needsUpdate = true;
+    bed.computeBoundingSphere();
+    renderer.setPixelRatio(Math.min(2, dpr));
+    renderer.setSize(w, h);
+    Object.assign(camera, { left: 0, right: w, top: 0, bottom: -h });
+    camera.updateProjectionMatrix();
+    scene.background?.dispose();
+    scene.background = new T.CanvasTexture(backdrop({ w, h, groundY }));
+    scene.background.colorSpace = T.SRGBColorSpace;
+  }
+  resize(view);
+  canvas.hidden = true;
+  canvas.style.position = 'fixed';
+  canvas.style.pointerEvents = 'none';
+  stage.before(canvas);
+
+  function draw(flowers, pieces, pan = 0, progress = null) {
+    if (!plants[1] && (flowers[1] || pieces[1])) plants.push(createPlant(scene));
+    plants.forEach((drawPlant, i) => drawPlant(flowers[i], pieces[i]));
+    camera.position.x = pan;
+    scene.background.repeat.x = progress === null ? 1 : 0.72;
+    scene.background.offset.x = 0.28 * progress;
     renderer.render(scene, camera);
   }
   return {

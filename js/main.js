@@ -15,6 +15,11 @@ window.game = game;
 
 const on = (id, fn) => document.getElementById(id)?.addEventListener('click', () => { sound.ui(); fn(); });
 
+on('btnWalk', () => {
+  ui.hide('screenTitle');
+  game.startWalk();
+});
+
 on('btnPlay', () => {
   ui.hide('screenTitle');
   if (!store.get('seenTutorial')) {
@@ -154,6 +159,7 @@ langBtn.addEventListener('click', () => {
 
 let installPromptActive = false;
 onLangChange(() => {
+  if (game.mode === 'walk') game.refreshWalkHud();
   ui.applyStaticText();
   paintSoundBtn();
   paintLangBtn();

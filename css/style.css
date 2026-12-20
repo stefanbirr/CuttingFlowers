@@ -654,3 +654,15 @@ html, body {
   .tulip .hud-practice { right: auto; max-width: 26%; text-align: left; }
   .tulip .practice-name { top: var(--safe-t); font-size: 22px; }
 }
+
+.walk-progress { display: none; }
+#hud.walk .hud-cell,
+#hud.walk .hud-quota,
+#hud.walk .hud-combo { display: none; }
+#hud.walk .walk-progress {
+  display: block;
+  flex: 1;
+  padding: 8px 0;
+  text-align: center;
+  font-weight: 700;
+}

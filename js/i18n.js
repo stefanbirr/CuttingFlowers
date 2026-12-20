@@ -38,6 +38,15 @@ export function fmtNum(n) {
 
 const STR = {
   en: {
+    walk: {
+      title: 'Garden walk',
+      progress: 'Bed {bed} of {total} · {clean}/{goal} clean tulips',
+      order: '{clean}/{goal} clean tulips',
+      filled: 'Order filled',
+      short: 'Order incomplete',
+      quality: 'Average cut quality: {quality}%',
+      retry: 'Walk again',
+    },
     title: {
       tagline: 'Every flower wants a different blade.<br>Cut it right, then bind the bouquet.',
       bestLine: 'Best bouquet run:',
@@ -178,6 +187,15 @@ const STR = {
   },
 
   de: {
+    walk: {
+      title: 'Gartenspaziergang',
+      progress: 'Beet {bed} von {total} · {clean}/{goal} saubere Tulpenschnitte',
+      order: '{clean}/{goal} saubere Tulpenschnitte',
+      filled: 'Auftrag erfüllt',
+      short: 'Auftrag nicht erfüllt',
+      quality: 'Durchschnittliche Schnittqualität: {quality} %',
+      retry: 'Noch einmal gehen',
+    },
     title: {
       tagline: 'Jede Blume verlangt nach einer anderen Klinge.<br>Schneide richtig, dann binde den Strauß.',
       bestLine: 'Bester Strauß:',
